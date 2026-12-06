@@ -3,6 +3,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -141,9 +142,7 @@ def build_law_links(refs_path: Path, retsinfo_db: Path, db_path: Path) -> dict[s
 
         out.execute(
             "CREATE TABLE law_links ("
-            + ", ".join(
-                f"{c} INTEGER" if c == "n" else f"{c} TEXT" for c in LINK_COLUMNS
-            )
+            + ", ".join(f"{c} INTEGER" if c == "n" else f"{c} TEXT" for c in LINK_COLUMNS)
             + ")"
         )
         out.execute("CREATE INDEX law_links_section_idx ON law_links (afsnit)")
@@ -155,11 +154,14 @@ def build_law_links(refs_path: Path, retsinfo_db: Path, db_path: Path) -> dict[s
             if eli_uri is None and doc_id.startswith("accn/"):
                 eli_uri = eli_by_accession.get(doc_id.removeprefix("accn/"))
             payload_id = payload_by_eli.get(eli_uri) if eli_uri else None
-            fragment, unit, level = None, None, "ikke_eli"  # no ELI address known
-            if eli_uri and payload_id is None:
+            unit = None
+            if not eli_uri:
+                fragment, level = None, "ikke_eli"
+            elif payload_id is None:
                 fragment, level = stk_fragment or paragraph_fragment, "dokument_mangler"
-            elif payload_id is not None:
-                level = "dokument"
+            else:
+                # Use the most precise unit that exists; else keep the document-level match.
+                fragment, level = stk_fragment or paragraph_fragment, "dokument"
                 for candidate, candidate_level in (
                     (stk_fragment, "stk"),
                     (paragraph_fragment, "paragraf"),
@@ -168,8 +170,6 @@ def build_law_links(refs_path: Path, retsinfo_db: Path, db_path: Path) -> dict[s
                     if found:
                         fragment, unit, level = candidate, found, candidate_level
                         break
-                else:
-                    fragment = stk_fragment or paragraph_fragment
 
             row = ref | {
                 "eli_uri": eli_uri,
@@ -211,7 +211,7 @@ def build_law_links(refs_path: Path, retsinfo_db: Path, db_path: Path) -> dict[s
     }
 
 
-def _read_jsonl(path: Path):
+def _read_jsonl(path: Path) -> Iterator[dict[str, Any]]:
     with path.open(encoding="utf-8") as fh:
         for line in fh:
             if line.strip():

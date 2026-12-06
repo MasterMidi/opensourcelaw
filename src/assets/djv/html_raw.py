@@ -54,10 +54,14 @@ def upload_djv_html(
     """
     if not source_dir.is_dir():
         raise FileNotFoundError(f"DJV HTML folder for {edition} not found: {source_dir}")
-    all_html = sorted(source_dir.glob("*.html"))
-    files = [p for p in all_html if DJV_FILE_RE.match(p.name)]
-    skipped = [p.name for p in all_html if not DJV_FILE_RE.match(p.name)]
-    names = [p.name for p in files]
+    files: list[Path] = []
+    skipped: list[str] = []
+    for path in sorted(source_dir.glob("*.html")):
+        if DJV_FILE_RE.match(path.name):
+            files.append(path)
+        else:
+            skipped.append(path.name)
+    names = [path.name for path in files]
     tocs = [n for n in names if n.startswith("Indholdsfortegnelse")]
     if len(tocs) != 1:
         raise ValueError(f"expected one Indholdsfortegnelse*.html in {source_dir}, found {tocs}")
@@ -74,8 +78,15 @@ def upload_djv_html(
     for path in files:
         key = f"{prefix}/html/{path.name}"
         raw_object_store.put_file(key, path, "text/html; charset=utf-8")
-        sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
-        objects.append({"key": key, "path": path.name, "sha256": sha256, "bytes": path.stat().st_size})
+        content = path.read_bytes()
+        objects.append(
+            {
+                "key": key,
+                "path": path.name,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "bytes": len(content),
+            }
+        )
 
     data_version = hashlib.sha256(
         "\n".join(f"{o['path']}:{o['sha256']}" for o in objects).encode()
@@ -117,17 +128,17 @@ def djv_html(
     `$OPENSOURCELAW_DJV_HTML_ROOT/<edition>/` (default `data/djv_html/<edition>/`).
     """
     edition = context.partition_key
-    source_dir = djv_html_source_dir(edition)
+    bucket = raw_object_store.resolved_bucket()
     raw_object_store.ensure_bucket()
-    metadata = upload_djv_html(
-        edition, source_dir, raw_object_store, raw_object_store.resolved_bucket()
-    )
+    metadata = upload_djv_html(edition, djv_html_source_dir(edition), raw_object_store, bucket)
     context.log.info(f"Uploaded {metadata['file_count']} DJV {edition} files to S3")
     if metadata["skipped_files"]:
-        context.log.warning(f"Skipped files that are not part of a DJV export: {metadata['skipped_files']}")
+        context.log.warning(
+            f"Skipped files that are not part of a DJV export: {metadata['skipped_files']}"
+        )
     return MaterializeResult(
         data_version=DataVersion(str(metadata["raw_data_version"])),
-        metadata=metadata | {"raw_bucket": raw_object_store.resolved_bucket()},
+        metadata=metadata | {"raw_bucket": bucket},
     )
 
 

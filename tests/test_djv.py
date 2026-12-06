@@ -130,9 +130,7 @@ def test_build_law_links_matches_retsinfo_units(djv_export, tmp_path):
     build_djv_outputs(djv_export, out, "2026-2")
     retsinfo_db = _retsinfo_db(tmp_path)
 
-    metadata = build_law_links(
-        out / "law_references.jsonl", retsinfo_db, out / "law_links.sqlite"
-    )
+    metadata = build_law_links(out / "law_references.jsonl", retsinfo_db, out / "law_links.sqlite")
 
     with sqlite3.connect(out / "law_links.sqlite") as conn:
         rows = dict(conn.execute("SELECT anker || '|' || doc_id, match_level FROM law_links"))
@@ -230,7 +228,14 @@ def test_upload_djv_html_data_version_follows_content(djv_export):
     assert first["skipped_files"] == ["notes.html"]
 
 
-@pytest.mark.parametrize("missing", ["IndholdsfortegnelseDen juridiske vejledning 2026-2.html", "Lovforkortelser mv.html", "C.X Testområde.html"])
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "IndholdsfortegnelseDen juridiske vejledning 2026-2.html",
+        "Lovforkortelser mv.html",
+        "C.X Testområde.html",
+    ],
+)
 def test_upload_djv_html_requires_complete_export(djv_export, missing):
     (djv_export / missing).unlink()
     store = RecordingObjectStore()
@@ -242,8 +247,14 @@ def test_upload_djv_html_requires_complete_export(djv_export, missing):
 
 @pytest.mark.parametrize(
     "latest",
-    [None, {}, {"objects": "x"}, {"objects": []}, {"objects": [{"path": "C.X Test.html"}]},
-     {"objects": [{"key": "k", "path": "notes.html"}]}],
+    [
+        None,
+        {},
+        {"objects": "x"},
+        {"objects": []},
+        {"objects": [{"path": "C.X Test.html"}]},
+        {"objects": [{"key": "k", "path": "notes.html"}]},
+    ],
 )
 def test_download_latest_djv_html_rejects_invalid_pointer(tmp_path, latest):
     with pytest.raises(ValueError, match="invalid"):

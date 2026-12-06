@@ -44,8 +44,9 @@ def download_latest_djv_html(
     target_dir.mkdir(parents=True, exist_ok=True)
     seen: set[str] = set()
     for item in objects:
-        key = item.get("key") if isinstance(item, dict) else None
-        name = item.get("path") if isinstance(item, dict) else None
+        entry = item if isinstance(item, dict) else {}
+        key = entry.get("key")
+        name = entry.get("path")
         if (
             not isinstance(key, str)
             or not isinstance(name, str)
