@@ -1,9 +1,10 @@
-"""DJV (Den juridiske vejledning): parser, chunker og lovjournal.
+"""DJV (Den juridiske vejledning): parser, chunker and law-reference journal.
 
-`parse.py`, `chunk.py` og `lawrefs.py` er kopieret fra DJV-Retrieval-Claude
-(`src/djv/ingest/`, commit 41252da6bad7). Kun import-stierne og
-`djv_version_from_html` er ændret, så filerne kan sammenlignes linje for linje
-med originalen. Ret fejl dér først og kopiér igen.
+`parse.py`, `chunk.py` and `lawrefs.py` are copies from a separate, private DJV
+search project (`src/djv/ingest/`, commit 41252da6bad7). Only their import lines
+differ, so they can be compared line by line with the originals and updated by
+copying again. Usage lines and README references inside the copies refer to that
+project. `djv_version_from_html` lives in `djv/sources/base.py` there.
 """
 
 import re
@@ -13,9 +14,9 @@ EDITION_RE = re.compile(r"(\d{4}-\d)")
 
 
 def djv_version_from_html(src: str | Path) -> str:
-    """Læs udgaven fra indholdsfortegnelsens filnavn ("... vejledning 2026-2.html")."""
-    for p in Path(src).glob("Indholdsfortegnelse*.html"):
+    """Read the edition from the table of contents' file name ("... vejledning 2026-2.html")."""
+    for p in sorted(Path(src).glob("Indholdsfortegnelse*.html")):
         m = EDITION_RE.search(p.name)
         if m:
             return m.group(1)
-    raise ValueError(f"fandt ingen DJV-udgave i {src}")
+    raise ValueError(f"no DJV edition in a table of contents file name in {src}")

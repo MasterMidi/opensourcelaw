@@ -16,7 +16,7 @@ Dokument-id (`doc_id`) normaliseres, så samme dokument kan kobles på tværs af
   (kan ikke omsættes til ELI uden opslag hos Retsinformation)
 Andet beholdes med tomt `doc_id` og rå URL.
 
-Brug i Dagster: se `src/assets/djv/`.
+Brug: `djv lovjournal --src <DJV-HTML> --out <mappe>`.
 """
 
 from __future__ import annotations

@@ -22,9 +22,11 @@ djv_edition_partitions = StaticPartitionsDefinition(DJV_EDITIONS)
 
 # The export the DJV parser needs: the main documents (A.A ... I.A), the table of
 # contents (section numbers -> oid), the abbreviation list and "Om Den juridiske vejledning".
+# "Om Den juridiske vejledning" is optional; the other three kinds are required.
 DJV_FILE_RE = re.compile(
     r"^([A-I]\.[A-Z] .+|Indholdsfortegnelse.*|Lovforkortelser mv|Om Den juridiske vejledning)\.html$"
 )
+MAIN_FILE_RE = re.compile(r"^[A-I]\.[A-Z] ")
 
 
 class RawObjectWriter(Protocol):
@@ -50,9 +52,19 @@ def upload_djv_html(
     `latest.json` has the same shape as the Retsinformation raw pointer, so the
     parse step can restore the files the same way.
     """
-    files = sorted(p for p in source_dir.glob("*.html") if DJV_FILE_RE.match(p.name))
-    if not any(p.name.startswith("Indholdsfortegnelse") for p in files):
-        raise ValueError(f"no DJV table of contents (Indholdsfortegnelse*.html) in {source_dir}")
+    if not source_dir.is_dir():
+        raise FileNotFoundError(f"DJV HTML folder for {edition} not found: {source_dir}")
+    all_html = sorted(source_dir.glob("*.html"))
+    files = [p for p in all_html if DJV_FILE_RE.match(p.name)]
+    skipped = [p.name for p in all_html if not DJV_FILE_RE.match(p.name)]
+    names = [p.name for p in files]
+    tocs = [n for n in names if n.startswith("Indholdsfortegnelse")]
+    if len(tocs) != 1:
+        raise ValueError(f"expected one Indholdsfortegnelse*.html in {source_dir}, found {tocs}")
+    if "Lovforkortelser mv.html" not in names:
+        raise ValueError(f"Lovforkortelser mv.html is missing in {source_dir}")
+    if not any(MAIN_FILE_RE.match(n) for n in names):
+        raise ValueError(f"no DJV main documents (A.A ... I.A) in {source_dir}")
     found = djv_version_from_html(source_dir)
     if found != edition:
         raise ValueError(f"{source_dir} holds DJV {found}, not partition {edition}")
@@ -91,6 +103,7 @@ def upload_djv_html(
         "raw_prefix": prefix,
         "raw_latest_key": latest_key,
         "raw_manifest_key": manifest_key,
+        "skipped_files": skipped,
     }
 
 
@@ -110,6 +123,8 @@ def djv_html(
         edition, source_dir, raw_object_store, raw_object_store.resolved_bucket()
     )
     context.log.info(f"Uploaded {metadata['file_count']} DJV {edition} files to S3")
+    if metadata["skipped_files"]:
+        context.log.warning(f"Skipped files that are not part of a DJV export: {metadata['skipped_files']}")
     return MaterializeResult(
         data_version=DataVersion(str(metadata["raw_data_version"])),
         metadata=metadata | {"raw_bucket": raw_object_store.resolved_bucket()},

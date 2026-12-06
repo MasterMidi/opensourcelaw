@@ -1,4 +1,5 @@
 from dagster import (
+    AssetSelection,
     Definitions,
     ScheduleDefinition,
     define_asset_job,
@@ -26,6 +27,13 @@ learning_file_pipeline_job = define_asset_job(
     name="learning_file_pipeline", selection="*parsed_titles_from_files"
 )
 
+# DJV has no download API: the HTML export is saved by hand per edition, so the
+# job is launched manually (no schedule).
+djv_pipeline_job = define_asset_job(
+    name="djv_pipeline",
+    selection=AssetSelection.groups("djv"),
+)
+
 learning_file_pipeline_schedule = ScheduleDefinition(
     job=learning_file_pipeline_job, cron_schedule="30 * * * *"
 )
@@ -42,7 +50,7 @@ defs = Definitions(
         djv_law_links,
     ],
     asset_checks=[parsed_titles_are_not_empty],
-    jobs=[learning_file_pipeline_job],
+    jobs=[learning_file_pipeline_job, djv_pipeline_job],
     schedules=[learning_file_pipeline_schedule],
     resources={
         "dotnet_script": DotnetScriptResource(),
